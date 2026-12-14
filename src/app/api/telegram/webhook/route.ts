@@ -143,16 +143,32 @@ async function ensureJoinedChannel(userId: string | number): Promise<boolean> {
     const response = await getChatMember(userId, GENERAL_CHANNEL_ID)
     console.log(`[ChannelCheck] Telegram response for ${userId} in ${GENERAL_CHANNEL_ID}:`, JSON.stringify(response))
 
-    if (response.ok && ['member', 'administrator', 'creator'].includes(response.result?.status || '')) {
-      console.log(`[ChannelCheck] User ${userId} verified as ${response.result?.status}`)
-      await prisma.user.update({
-        where: { telegramUserId: userId.toString() },
-        data: { hasJoinedChannel: true }
-      })
+    const status = response.result?.status || ''
+    const isMember =
+      response.ok &&
+      (['member', 'administrator', 'creator'].includes(status) ||
+        (status === 'restricted' && response.result?.is_member === true))
+
+    if (isMember) {
+      console.log(`[ChannelCheck] User ${userId} verified as ${status}`)
+      // Don't let a DB write failure (e.g. user row not created yet because they
+      // sent /promo before /start) deny access to someone Telegram says is a member.
+      try {
+        await prisma.user.updateMany({
+          where: { telegramUserId: userId.toString() },
+          data: { hasJoinedChannel: true }
+        })
+      } catch (dbErr) {
+        console.error('[ChannelCheck] Failed to persist hasJoinedChannel:', dbErr)
+      }
       return true
     }
 
-    console.log(`[ChannelCheck] User ${userId} not a member. Status: ${response.result?.status || 'unknown'}`)
+    if (!response.ok) {
+      // Usually means the bot is not an admin of the channel, so it can't see members.
+      console.error(`[ChannelCheck] getChatMember failed for ${userId} in ${GENERAL_CHANNEL_ID}: ${response.description || 'unknown error'}`)
+    }
+    console.log(`[ChannelCheck] User ${userId} not a member. Status: ${status || 'unknown'}`)
     return false
   } catch (err) {
     console.error('[ChannelCheck] Error in ensureJoinedChannel:', err)

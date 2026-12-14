@@ -63,9 +63,11 @@ export interface InviteLinkResponse {
 
 export interface ChatMemberResponse {
   ok: boolean
+  description?: string
   result?: {
     user: TelegramUser
     status: string
+    is_member?: boolean
   }
 }
 
@@ -330,7 +332,7 @@ export async function unbanChatMember(userId: string | number): Promise<boolean>
 export async function getChatMember(userId: string | number, chatId?: string | number): Promise<ChatMemberResponse> {
   try {
     const targetChatId = chatId || CHANNEL_ID
-    const response = await fetch(`${TELEGRAM_API_BASE}/getChatMember?chat_id=${targetChatId}&user_id=${userId}`)
+    const response = await fetch(`${TELEGRAM_API_BASE}/getChatMember?chat_id=${encodeURIComponent(String(targetChatId))}&user_id=${userId}`)
     return await response.json()
   } catch (error) {
     console.error('Error getting chat member:', error)
